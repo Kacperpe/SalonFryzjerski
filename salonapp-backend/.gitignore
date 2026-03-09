@@ -1,0 +1,15 @@
+# Środowisko
+.env
+
+# Baza danych
+data/
+*.db
+
+# Zdjęcia (tymczasowe)
+uploads/
+
+# Build
+dist/
+
+# Zależności
+node_modules/

@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SalonApp – Skaner Kalendarza</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --pink:    #e91e8c;
+      --pink-lt: #fce4f3;
+      --pink-dk: #c0166f;
+      --gray:    #f5f5f7;
+      --border:  #e0e0e0;
+      --text:    #1a1a2e;
+      --muted:   #6b7280;
+      --green:   #16a34a;
+      --green-lt:#dcfce7;
+      --yellow:  #ca8a04;
+      --yellow-lt:#fef9c3;
+      --red:     #dc2626;
+      --red-lt:  #fee2e2;
+      --radius:  12px;
+      --shadow:  0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--gray);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      background: white;
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow);
+    }
+
+    .logo {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--pink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .api-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      max-width: 400px;
+    }
+
+    .api-bar label { font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
+
+    .api-bar input {
+      flex: 1;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .api-bar input:focus { border-color: var(--pink); }
+
+    .status-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #9ca3af;
+      flex-shrink: 0;
+    }
+    .status-dot.ok  { background: var(--green); }
+    .status-dot.err { background: var(--red); }
+
+    nav {
+      display: flex;
+      gap: 4px;
+    }
+    nav button {
+      background: none;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    nav button.active {
+      background: var(--pink-lt);
+      color: var(--pink-dk);
+    }
+
+    main {
+      max-width: 1100px;
+      margin: 32px auto;
+      padding: 0 24px;
+    }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* ── UPLOAD TAB ── */
+    .upload-area {
+      background: white;
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 48px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+    .upload-area:hover, .upload-area.drag { border-color: var(--pink); background: var(--pink-lt); }
+    .upload-area input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon { font-size: 3rem; margin-bottom: 12px; }
+    .upload-area h2 { font-size: 1.1rem; color: var(--text); margin-bottom: 6px; }
+    .upload-area p  { font-size: 0.85rem; color: var(--muted); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 22px;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary  { background: var(--pink); color: white; }
+    .btn-primary:hover:not(:disabled) { background: var(--pink-dk); }
+    .btn-success  { background: var(--green); color: white; }
+    .btn-success:hover:not(:disabled) { background: #15803d; }
+    .btn-ghost    { background: var(--gray); color: var(--text); }
+    .btn-ghost:hover:not(:disabled)   { background: var(--border); }
+
+    .preview-row {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 24px;
+      margin-top: 24px;
+    }
+    @media (max-width: 750px) { .preview-row { grid-template-columns: 1fr; } }
+
+    .card {
+      background: white;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-header h3 { font-size: 0.95rem; font-weight: 700; }
+    .card-body { padding: 20px; }
+
+    #image-preview {
+      width: 100%;
+      aspect-ratio: 3/4;
+      object-fit: contain;
+      display: none;
+      background: var(--gray);
+      border-radius: 8px;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 18px; height: 18px;
+      border: 3px solid rgba(255,255,255,0.4);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── RESULTS ── */
+    .appt-list { display: flex; flex-direction: column; gap: 16px; }
+
+    .appt-card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .appt-card-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--gray);
+      border-bottom: 1px solid var(--border);
+    }
+    .appt-num {
+      background: var(--pink);
+      color: white;
+      font-weight: 700;
+      font-size: 0.8rem;
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .appt-card-header h4 { font-size: 0.95rem; font-weight: 700; flex: 1; }
+    .conf-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 20px;
+    }
+    .conf-high   { background: var(--green-lt);  color: var(--green); }
+    .conf-mid    { background: var(--yellow-lt); color: var(--yellow); }
+    .conf-low    { background: var(--red-lt);    color: var(--red); }
+
+    .appt-fields {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 14px;
+      padding: 18px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+    .field input, .field select {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.88rem;
+      outline: none;
+      background: white;
+    }
+    .field input:focus, .field select:focus { border-color: var(--pink); }
+
+    .matched-client {
+      margin: 0 18px 18px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .matched-client.found   { background: var(--green-lt);  color: #166534; }
+    .matched-client.new     { background: var(--yellow-lt); color: #713f12; }
+
+    .review-banner {
+      background: var(--yellow-lt);
+      border: 1px solid #fde68a;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      font-size: 0.85rem;
+      color: #713f12;
+    }
+    .review-banner ul { margin-top: 4px; padding-left: 20px; }
+
+    .confirm-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 24px;
+      padding: 16px;
+      background: white;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+    .confirm-bar span { font-size: 0.9rem; color: var(--muted); }
+
+    /* ── CLIENTS TAB ── */
+    .search-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .search-bar input {
+      flex: 1;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    .search-bar input:focus { border-color: var(--pink); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th {
+      background: var(--gray);
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    td { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--gray); }
+
+    .empty { text-align: center; padding: 48px; color: var(--muted); font-size: 0.9rem; }
+
+    /* Toasts */
+    #toast-container {
+      position: fixed;
+      bottom: 24px; right: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 9999;
+    }
+    .toast {
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      animation: slideIn 0.3s ease;
+      max-width: 320px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    }
+    .toast.success { background: var(--green);  color: white; }
+    .toast.error   { background: var(--red);    color: white; }
+    .toast.info    { background: var(--pink);   color: white; }
+    @keyframes slideIn { from { transform: translateX(100px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">✂️ SalonApp</div>
+
+  <div class="api-bar">
+    <label>API URL:</label>
+    <input type="text" id="api-url" value="" placeholder="http://localhost:3001" />
+    <div class="status-dot" id="status-dot" title="Status API"></div>
+  </div>
+
+  <div id="rate-limit-bar" style="font-size:0.78rem; color:var(--muted); display:flex; gap:10px; align-items:center;"></div>
+
+  <nav>
+    <button class="active" data-tab="upload">📷 Skaner</button>
+    <button data-tab="clients">👩 Klientki</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ════════ TAB: UPLOAD ════════ -->
+  <div class="tab-content active" id="tab-upload">
+
+    <div class="upload-area" id="drop-zone">
+      <input type="file" id="file-input" accept="image/jpeg,image/png,image/heic,.jpg,.jpeg,.png,.heic" />
+      <div class="upload-icon">🗓️</div>
+      <h2>Wrzuć zdjęcie kalendarza</h2>
+      <p>JPG, PNG lub HEIC · max 10 MB · kliknij lub przeciągnij plik</p>
+    </div>
+
+    <div id="scan-section" style="display:none; margin-top:20px;">
+      <div class="preview-row">
+        <div class="card">
+          <div class="card-header">
+            <h3>📸 Zdjęcie</h3>
+            <button class="btn btn-ghost" onclick="resetUpload()" style="font-size:0.8rem;padding:6px 12px;">✕ Zmień</button>
+          </div>
+          <div class="card-body">
+            <img id="image-preview" alt="Podgląd kalendarza" />
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex; gap:12px; margin-bottom:20px; align-items:center;">
+            <button class="btn btn-primary" id="scan-btn" onclick="runScan()">
+              🔍 Skanuj OCR
+            </button>
+            <span id="scan-status" style="font-size:0.85rem; color:var(--muted);"></span>
+          </div>
+
+          <div id="results-section"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ TAB: CLIENTS ════════ -->
+  <div class="tab-content" id="tab-clients">
+    <div class="search-bar">
+      <input type="text" id="clients-search" placeholder="Szukaj po imieniu lub telefonie..." />
+      <button class="btn btn-primary" onclick="loadClients()">🔍 Szukaj</button>
+    </div>
+    <div class="card">
+      <div id="clients-table-wrap">
+        <div class="empty">Kliknij „Szukaj" aby załadować klientki.</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="toast-container"></div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────
+  let currentFile = null;
+  let currentResults = null; // raw OCR response
+
+  // Auto-detect API base from page origin (works on phone + desktop)
+  // Falls back to localhost when opened as file://
+  const detectedOrigin = window.location.protocol === 'file:'
+    ? 'http://localhost:3001'
+    : window.location.origin;
+  document.getElementById('api-url').value = detectedOrigin;
+
+  function apiBase() {
+    return document.getElementById('api-url').value.replace(/\/$/, '');
+  }
+
+  // ── Tabs ───────────────────────────────────────────────────────────────
+  document.querySelectorAll('nav button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'clients') loadClients();
+    });
+  });
+
+  // ── API health ─────────────────────────────────────────────────────────
+  async function checkHealth() {
+    const dot = document.getElementById('status-dot');
+    const bar = document.getElementById('rate-limit-bar');
+    try {
+      const [healthRes, statusRes] = await Promise.all([
+        fetch(apiBase() + '/health', { signal: AbortSignal.timeout(3000) }),
+        fetch(apiBase() + '/api/status', { signal: AbortSignal.timeout(3000) }),
+      ]);
+      dot.className = healthRes.ok ? 'status-dot ok' : 'status-dot err';
+
+      if (statusRes.ok) {
+        const s = await statusRes.json();
+        if (s.provider === 'gemini' && s.rpd_limit) {
+          const rpdColor = s.rpd_used >= s.rpd_limit ? 'var(--red)' : s.rpd_used >= s.rpd_limit * 0.8 ? 'var(--yellow)' : 'var(--green)';
+          bar.innerHTML = `
+            <span title="Gemini – zapytania na minutę">⚡ RPM: <strong>${s.rpm_used}/${s.rpm_limit}</strong></span>
+            <span title="Gemini – zapytania na dzień" style="color:${rpdColor}">📅 RPD: <strong>${s.rpd_used}/${s.rpd_limit}</strong></span>
+            <span style="color:var(--muted)">· Gemini</span>`;
+        } else if (s.provider === 'lmstudio') {
+          bar.innerHTML = `<span title="LM Studio – lokalny model">🖥️ LM Studio · <strong>${s.model}</strong> · <span style="font-size:0.75rem">${s.url}</span></span>`;
+        } else if (s.provider === 'openai') {
+          bar.innerHTML = `<span style="color:var(--muted)">· OpenAI · ${s.model}</span>`;
+        }
+      }
+    } catch {
+      dot.className = 'status-dot err';
+      bar.innerHTML = '';
+    }
+  }
+  checkHealth();
+  document.getElementById('api-url').addEventListener('change', checkHealth);
+
+  // ── File upload ────────────────────────────────────────────────────────
+  const dropZone  = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(file) {
+    currentFile = file;
+    const preview = document.getElementById('image-preview');
+    preview.src = URL.createObjectURL(file);
+    preview.style.display = 'block';
+    document.getElementById('drop-zone').style.display = 'none';
+    document.getElementById('scan-section').style.display = 'block';
+    document.getElementById('results-section').innerHTML = '';
+    document.getElementById('scan-status').textContent = `Plik: ${file.name}`;
+  }
+
+  function resetUpload() {
+    currentFile = null;
+    currentResults = null;
+    fileInput.value = '';
+    document.getElementById('image-preview').style.display = 'none';
+    document.getElementById('drop-zone').style.display = 'block';
+    document.getElementById('scan-section').style.display = 'none';
+    document.getElementById('results-section').innerHTML = '';
+    document.getElementById('scan-status').textContent = '';
+  }
+
+  // ── OCR scan ───────────────────────────────────────────────────────────
+  async function runScan() {
+    if (!currentFile) return;
+    const btn = document.getElementById('scan-btn');
+    const status = document.getElementById('scan-status');
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Skanowanie…';
+    status.textContent = 'Wysyłanie do OpenAI Vision…';
+
+    try {
+      const form = new FormData();
+      form.append('image', currentFile);
+
+      const res = await fetch(apiBase() + '/api/upload', { method: 'POST', body: form });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
+      }
+
+      currentResults = data;
+      renderResults(data);
+      toast(`Znaleziono ${data.total_found} wizyt(y) ✓`, 'success');
+      checkHealth(); // refresh rate limit counter
+    } catch (err) {
+      status.textContent = '';
+      toast(`Błąd skanowania: ${err.message}`, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '🔍 Skanuj OCR';
+    }
+  }
+
+  // ── Render OCR results ─────────────────────────────────────────────────
+  function renderResults(data) {
+    const section = document.getElementById('results-section');
+    section.innerHTML = '';
+
+    if (!data.appointments || data.appointments.length === 0) {
+      section.innerHTML = '<div class="empty">Nie rozpoznano żadnych wizyt na zdjęciu.</div>';
+      return;
+    }
+
+    let html = '';
+
+    // Review warnings
+    if (data.needs_review && data.needs_review.length > 0) {
+      html += `<div class="review-banner">
+        ⚠️ <strong>Wymaga weryfikacji:</strong>
+        <ul>${data.needs_review.map(r => `<li>${escHtml(r)}</li>`).join('')}</ul>
+      </div>`;
+    }
+
+    html += `<div class="appt-list" id="appt-list">`;
+
+    data.appointments.forEach((appt, i) => {
+      const overall = appt.overall_confidence ?? appt.confidence?.overall ?? 0;
+      const confClass = overall >= 0.85 ? 'conf-high' : overall >= 0.65 ? 'conf-mid' : 'conf-low';
+      const confLabel = (overall * 100).toFixed(0) + '% pewność';
+
+      const matchHtml = appt.matched_client
+        ? `<div class="matched-client found">
+            ✅ Klientka znaleziona: <strong>${escHtml(appt.matched_client.first_name)} ${escHtml(appt.matched_client.last_name ?? '')}</strong>
+            &nbsp;·&nbsp; ${appt.matched_client.match_type}
+            <input type="hidden" data-idx="${i}" data-field="client_id" value="${appt.matched_client.id}" />
+           </div>`
+        : `<div class="matched-client new">
+            🆕 Nowa klientka – zostanie utworzona
+           </div>`;
+
+      html += `
+        <div class="appt-card">
+          <div class="appt-card-header">
+            <div class="appt-num">${i + 1}</div>
+            <h4>${escHtml(appt.client_name ?? 'Nieznana klientka')}</h4>
+            <span class="conf-badge ${confClass}">${confLabel}</span>
+          </div>
+          <div class="appt-fields">
+            ${field(i, 'date',        'Data',      appt.date,        'date')}
+            ${field(i, 'time',        'Godzina',   appt.time,        'time')}
+            ${field(i, 'client_name', 'Imię i nazwisko', appt.client_name, 'text')}
+            ${field(i, 'phone',       'Telefon',   appt.phone,       'tel')}
+            ${field(i, 'service',     'Usługa',    appt.service,     'text')}
+            ${field(i, 'notes',       'Notatki',   appt.notes,       'text')}
+          </div>
+          ${matchHtml}
+        </div>`;
+    });
+
+    html += '</div>';
+
+    html += `
+      <div class="confirm-bar">
+        <span>Gotowe do zapisania: <strong>${data.appointments.length}</strong> wizyt(y)</span>
+        <button class="btn btn-success" onclick="confirmAppointments()">
+          💾 Zapisz wizyty do bazy
+        </button>
+      </div>`;
+
+    section.innerHTML = html;
+  }
+
+  function field(idx, name, label, value, type) {
+    return `
+      <div class="field">
+        <label>${escHtml(label)}</label>
+        <input type="${type}" data-idx="${idx}" data-field="${name}" value="${escHtml(value ?? '')}" placeholder="—" />
+      </div>`;
+  }
+
+  // ── Confirm / save ─────────────────────────────────────────────────────
+  async function confirmAppointments() {
+    if (!currentResults) return;
+
+    // Collect edited values from inputs
+    const appts = currentResults.appointments.map((orig, i) => {
+      const get = (field) => {
+        const el = document.querySelector(`[data-idx="${i}"][data-field="${field}"]`);
+        return el ? el.value || null : null;
+      };
+      return {
+        date:              get('date'),
+        time:              get('time'),
+        client_name:       get('client_name'),
+        phone:             get('phone'),
+        service:           get('service'),
+        notes:             get('notes'),
+        client_id:         orig.matched_client?.id ?? null,
+        create_new_client: !orig.matched_client,
+      };
+    });
+
+    const body = {
+      job_id: currentResults.job_id,
+      appointments: appts,
+    };
+
+    try {
+      const res = await fetch(apiBase() + '/api/upload/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
+
+      toast(`✅ Zapisano ${data.saved} wizyt · ${data.new_clients_created} nowych klientek`, 'success');
+
+      // Clear after 2s
+      setTimeout(resetUpload, 2000);
+    } catch (err) {
+      toast(`Błąd zapisu: ${err.message}`, 'error');
+    }
+  }
+
+  // ── Clients tab ────────────────────────────────────────────────────────
+  async function loadClients() {
+    const q = document.getElementById('clients-search').value.trim();
+    const wrap = document.getElementById('clients-table-wrap');
+    wrap.innerHTML = '<div class="empty">Ładowanie…</div>';
+
+    try {
+      const url = apiBase() + '/api/clients' + (q ? `?search=${encodeURIComponent(q)}` : '');
+      const res  = await fetch(url);
+      const data = await res.json();
+
+      const list = Array.isArray(data) ? data : (data.value ?? []);
+
+      if (list.length === 0) {
+        wrap.innerHTML = '<div class="empty">Brak klientek.</div>';
+        return;
+      }
+
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Imię i Nazwisko</th>
+              <th>Telefon</th>
+              <th>Email</th>
+              <th>Notatki</th>
+              <th>Dodana</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.map(c => `
+              <tr>
+                <td><strong>${escHtml(c.first_name)} ${escHtml(c.last_name ?? '')}</strong></td>
+                <td>${escHtml(c.phone ?? '—')}</td>
+                <td>${escHtml(c.email ?? '—')}</td>
+                <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(c.notes ?? '—')}</td>
+                <td style="color:var(--muted);font-size:0.8rem;">${formatDate(c.created_at)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+    } catch (err) {
+      wrap.innerHTML = `<div class="empty" style="color:var(--red);">Błąd: ${err.message}</div>`;
+    }
+  }
+
+  document.getElementById('clients-search').addEventListener('keydown', e => {
+    if (e.key === 'Enter') loadClients();
+  });
+
+  // ── Helpers ────────────────────────────────────────────────────────────
+  function escHtml(str) {
+    if (str == null) return '';
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;');
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '—';
+    try { return new Date(iso).toLocaleDateString('pl-PL'); } catch { return iso; }
+  }
+
+  function toast(msg, type = 'info') {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+</script>
+</body>
+</html>
